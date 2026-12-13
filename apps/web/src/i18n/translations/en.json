@@ -13216,6 +13216,7 @@
   "95bf8e3208cb4785": "Viewed",
   "3f3738530c034958": "Fix in a thread",
   "8f15be5e1d187898": "Loading more files...",
+  "5203ef66ffd3bcfc": ["Open file. ", ["modifier"], "-click opens it in your editor."],
   "7629a52e715e3b44": "Add to review",
   "fd84d6dcf86af841": "Add to agent",
   "408c4ecef68c639d": "All commits",

@@ -13348,6 +13348,7 @@
   "95bf8e3208cb4785": "Visad",
   "3f3738530c034958": "Åtgärda i en tråd",
   "8f15be5e1d187898": "Läser in fler filer...",
+  "5203ef66ffd3bcfc": ["Öppna fil. ", ["modifier"], "-klick öppnar den i din redigerare."],
   "7629a52e715e3b44": "Lägg till i granskning",
   "fd84d6dcf86af841": "Lägg till för agent",
   "408c4ecef68c639d": "Alla commits",

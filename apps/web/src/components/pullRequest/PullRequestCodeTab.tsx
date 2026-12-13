@@ -48,6 +48,7 @@ import {
   TriangleAlertIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  FileIcon,
 } from "lucide-react";
 import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -66,6 +67,8 @@ import {
 import { mFallback, msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 
 import { m } from "~/i18n/messages";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { shouldOpenMarkdownFileLinkInEditor } from "~/markdown-links";
 
 import { observeIntersection } from "~/lib/observeIntersection";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
@@ -99,7 +102,7 @@ import {
 } from "~/lib/diffRendering";
 import { APP_BASE_NAME } from "~/branding";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
-import { cn } from "~/lib/utils";
+import { cn, isMacPlatform } from "~/lib/utils";
 import { createPullRequestDiffFileContentsLoader } from "~/lib/diffFileContents";
 import {
   buildDiffReviewComment,
@@ -456,6 +459,8 @@ function PullRequestCodeTab({
   revealRequest = null,
   revealUrl,
   onRevealSettled,
+  fileViewerPath,
+  onOpenFileInEditor,
 }: {
   scrollerRef: (node: HTMLDivElement | null) => void;
   environmentId: EnvironmentId;
@@ -477,6 +482,9 @@ function PullRequestCodeTab({
   revealUrl?: string | undefined;
   onRevealSettled?: ((revealUrl: string) => void) | undefined;
   revealRequest?: { readonly path: string; readonly nonce: number } | null;
+  /** Maps a changed path to the thread's file viewer; absent when the thread lacks this checkout. */
+  fileViewerPath?: ((path: string) => string | null) | undefined;
+  onOpenFileInEditor?: ((viewerPath: string) => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -1226,7 +1234,9 @@ function PullRequestCodeTab({
       const withheld = omittedFileStats.get(path);
       if (withheld) ({ additions, deletions } = withheld);
     }
-    return (
+    const viewerPath =
+      threadRef !== null && item.fileDiff.type !== "deleted" ? fileViewerPath?.(path) : null;
+    const viewedToggle = (
       <FileViewedToggle
         fileKey={item.id}
         path={path}
@@ -1238,6 +1248,36 @@ function PullRequestCodeTab({
           />
         }
       />
+    );
+    if (threadRef === null || viewerPath == null) return viewedToggle;
+    const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
+    return (
+      <span className="flex items-center gap-1">
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              aria-label={gt`Open file`}
+              onClick={(event) => {
+                if (onOpenFileInEditor && shouldOpenMarkdownFileLinkInEditor(event)) {
+                  onOpenFileInEditor(viewerPath);
+                  return;
+                }
+                useRightPanelStore.getState().openFile(threadRef, viewerPath);
+              }}
+            />
+          }
+          label={
+            onOpenFileInEditor
+              ? gt`Open file. ${{ modifier }}-click opens it in your editor.`
+              : gt`Open file`
+          }
+        >
+          <FileIcon className="size-3.5" />
+        </SharedTooltipTrigger>
+        {viewedToggle}
+      </span>
     );
   };
 

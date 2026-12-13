@@ -13533,6 +13533,7 @@
   "95bf8e3208cb4785": "Angesehen",
   "3f3738530c034958": "In einem Thread beheben",
   "8f15be5e1d187898": "Weitere Dateien werden geladen...",
+  "5203ef66ffd3bcfc": ["Datei öffnen. ", ["modifier"], "-Klick öffnet sie in deinem Editor."],
   "7629a52e715e3b44": "Zum Review hinzufügen",
   "fd84d6dcf86af841": "Zum Agenten hinzufügen",
   "408c4ecef68c639d": "Alle Commits",
