@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   ProjectId,
   SourceControlProviderKind,
+  ThreadId,
   type PullRequestDetailView,
   type PullRequestDiffResult,
 } from "@t3tools/contracts";
@@ -178,6 +179,8 @@ import { WorkerPoolManager } from "@pierre/diffs/worker";
 import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
 import { act, render, stubGlobal } from "../../../test/render";
 import PullRequestCodeTab from "./PullRequestCodeTab";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { isMacPlatform } from "~/lib/utils";
 
 const detail: PullRequestDetailView = {
   provider: SourceControlProviderKind.make("github"),
@@ -284,6 +287,77 @@ it("keeps the diff after a refresh that brings back the same page", async () => 
     .element(screen.getByText("This pull request has no file changes."))
     .not.toBeInTheDocument();
   await expect.element(screen.getByText("1 file", { exact: true })).toBeVisible();
+});
+
+it("opens a changed file in the thread's file viewer", async () => {
+  setup({ paged: false });
+  const threadRef = {
+    environmentId: EnvironmentId.make("environment"),
+    threadId: ThreadId.make("thread"),
+  };
+  const openFile = vi.spyOn(useRightPanelStore.getState(), "openFile").mockImplementation(() => {});
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(
+    <PullRequestCodeTab
+      scrollerRef={() => {}}
+      environmentId={threadRef.environmentId}
+      threadRef={threadRef}
+      reference={detail}
+      detail={{ ...detail, changedFiles: 1 }}
+      selectedCommitOid={null}
+      onSelectedCommitChange={() => {}}
+      onRefresh={() => {}}
+      fileViewerPath={(path) => `web/${path}`}
+    />,
+    { container },
+  );
+
+  const openButton = screen.getByRole("button", { name: "Open file", exact: true });
+  await expect.element(openButton).toBeInTheDocument();
+  // Pierre's header sits under the scroll surface for Playwright's hit test.
+  openButton.element().dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+
+  expect(openFile).toHaveBeenCalledWith(threadRef, "web/a.ts");
+  openFile.mockRestore();
+});
+
+it("opens a changed file in the editor on a modifier click", async () => {
+  setup({ paged: false });
+  const threadRef = {
+    environmentId: EnvironmentId.make("environment"),
+    threadId: ThreadId.make("thread"),
+  };
+  const openFile = vi.spyOn(useRightPanelStore.getState(), "openFile").mockImplementation(() => {});
+  const onOpenFileInEditor = vi.fn();
+  const container = document.createElement("div");
+  container.className = "flex h-[700px] w-[900px]";
+  await using screen = await render(
+    <PullRequestCodeTab
+      scrollerRef={() => {}}
+      environmentId={threadRef.environmentId}
+      threadRef={threadRef}
+      reference={detail}
+      detail={{ ...detail, changedFiles: 1 }}
+      selectedCommitOid={null}
+      onSelectedCommitChange={() => {}}
+      onRefresh={() => {}}
+      fileViewerPath={(path) => `web/${path}`}
+      onOpenFileInEditor={onOpenFileInEditor}
+    />,
+    { container },
+  );
+
+  const openButton = screen.getByRole("button", { name: "Open file", exact: true });
+  await expect.element(openButton).toBeInTheDocument();
+  const modifier = isMacPlatform(navigator.platform) ? { metaKey: true } : { ctrlKey: true };
+  openButton
+    .element()
+    .dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, ...modifier }));
+
+  expect(onOpenFileInEditor).toHaveBeenCalledWith("web/a.ts");
+  expect(openFile).not.toHaveBeenCalled();
+  openFile.mockRestore();
 });
 
 it("can show test files again from the narrow Code tab empty state", async () => {

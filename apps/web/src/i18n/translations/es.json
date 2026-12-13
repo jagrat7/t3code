@@ -13404,6 +13404,7 @@
   "95bf8e3208cb4785": "Visto",
   "3f3738530c034958": "Corregir en un hilo",
   "8f15be5e1d187898": "Cargando más archivos...",
+  "5203ef66ffd3bcfc": ["Abrir archivo. ", ["modifier"], "+clic lo abre en tu editor."],
   "7629a52e715e3b44": "Añadir a la revisión",
   "fd84d6dcf86af841": "Añadir al agente",
   "408c4ecef68c639d": "Todos los commits",

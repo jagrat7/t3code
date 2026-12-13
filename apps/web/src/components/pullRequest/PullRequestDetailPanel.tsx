@@ -54,6 +54,9 @@ import { m } from "~/i18n/messages";
 
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { type PullRequestDetailTab, useRightPanelStore } from "~/rightPanelStore";
+import { joinDiffFilePath, resolveDiffPathForWorkspace } from "~/diffFileActions";
+import { useOpenInPreferredEditor } from "~/editorPreferences";
+import { useRemoteOpenState } from "~/remoteOpen";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -70,7 +73,7 @@ import { usePreparePullRequestThreadAction } from "~/state/sourceControlActions"
 import { cn } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
-import { useProjects, useServerConfigs } from "~/state/entities";
+import { useProjects, useServerConfigs, useThreadShell } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -525,6 +528,46 @@ export function PullRequestDetailPanel({
     readonly path: string;
     readonly nonce: number;
   } | null>(null);
+  const threadShell = useThreadShell(context === "thread" ? threadRef : null);
+  const worktreePath = threadShell?.worktreePath;
+  // A link does not check a pull request out; only the branch's own pull request is on disk.
+  // Paths are repository-relative; a worktree folder is the repository root, a project may be a subfolder.
+  const checkedOut = threadShell?.branchPullRequest;
+  const isCheckedOut =
+    checkedOut != null &&
+    checkedOut.number === reference.number &&
+    checkedOut.repository.toLowerCase() === reference.repository.toLowerCase();
+  const fileViewerPath =
+    context === "thread" && threadRef !== null && isCheckedOut
+      ? (path: string) =>
+          resolveDiffPathForWorkspace({
+            filePath: path,
+            workspaceRoot: worktreePath ?? project?.workspaceRoot,
+            repositoryRoot: worktreePath ?? project?.repositoryIdentity?.rootPath,
+          })
+      : undefined;
+  const availableEditors = environmentConfigs.get(environmentId)?.availableEditors ?? [];
+  const openInPreferredEditor = useOpenInPreferredEditor(environmentId, availableEditors);
+  const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  // This launches an editor on the host, which is the viewing machine only for local-exec.
+  const launchesLocally = useRemoteOpenState(environmentId).mode === "local-exec";
+  const threadFolder = worktreePath ?? project?.workspaceRoot;
+  const openFileInEditor =
+    threadFolder !== undefined && availableEditors.length > 0 && canOperateHost && launchesLocally
+      ? (viewerPath: string) => {
+          void (async () => {
+            const result = await openInPreferredEditor(joinDiffFilePath(threadFolder, viewerPath));
+            if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+            const failure = squashAtomCommandFailure(result);
+            toastManager.add({
+              type: "error",
+              title: m(msg("Unable to open file")),
+              description:
+                failure instanceof Error ? failure.message : m(msg("An error occurred.")),
+            });
+          })();
+        }
+      : undefined;
   const openFileInCode = (path: string) => {
     selectCodeCommit(null);
     setCodeRevealRequest((previous) => ({ path, nonce: (previous?.nonce ?? 0) + 1 }));
@@ -2371,6 +2414,8 @@ export function PullRequestDetailPanel({
                     revealRequest={codeRevealRequest}
                     revealUrl={tab === "code" ? revealUrl : undefined}
                     onRevealSettled={settleReveal}
+                    fileViewerPath={fileViewerPath}
+                    onOpenFileInEditor={openFileInEditor}
                   />
                 </Suspense>
               </div>

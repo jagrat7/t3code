@@ -13480,6 +13480,7 @@
   "95bf8e3208cb4785": "Vu",
   "3f3738530c034958": "Corriger dans un fil",
   "8f15be5e1d187898": "Chargement d’autres fichiers...",
+  "5203ef66ffd3bcfc": ["Ouvrir le fichier. ", ["modifier"], "+clic l'ouvre dans votre éditeur."],
   "7629a52e715e3b44": "Ajouter à la revue",
   "fd84d6dcf86af841": "Ajouter à l’agent",
   "408c4ecef68c639d": "Tous les commits",
