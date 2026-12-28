@@ -5,6 +5,8 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
 import {
   BackgroundActivityProfile,
@@ -15,6 +17,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
@@ -49,6 +52,7 @@ const shared = {
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
     McpSignIn.McpSignIn,
+    ProviderRegistry.ProviderRegistry,
   ],
 };
 const Machine = Schema.Struct({
@@ -67,10 +71,20 @@ const Machine = Schema.Struct({
   memoryTotalGb: Schema.Number,
   diskFreeGb: Schema.NullOr(Schema.Number),
 });
+const Usage = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  windows: Schema.Array(
+    ServerProviderUsageWindow.mapFields(({ label, usedPercent, resetsAt }) => ({
+      label,
+      usedPercent,
+      resetsAt,
+    })),
+  ).annotate({ description: "Empty when its limits are unknown, not when it has none." }),
+});
 const EnvironmentReadTool = Tool.make("t3_environment_read", {
   ...shared,
   description:
-    "Read this server's identity, preferences and current machine load. To pick the least loaded machine, read each linked environment and compare `machine`. Providers and models: `orchestrator_capabilities`.",
+    "Read this server's identity, preferences, current machine load and provider usage limits. To pick the least loaded machine, read each linked environment and compare `machine`. Providers and models: `orchestrator_capabilities`.",
   parameters: Schema.Struct({ environmentId: OrchestratorMcpEnvironmentTarget }),
   success: Schema.Struct({
     environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
@@ -80,6 +94,7 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
     preferences: Schema.Struct(PreferenceFields),
     /** Absent from older servers. */
     machine: Schema.optionalKey(Machine),
+    usage: Schema.optionalKey(Schema.Array(Usage)),
   }),
 })
   .annotate(Tool.Readonly, true)

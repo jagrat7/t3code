@@ -14,6 +14,8 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
+import { useQuietThreadProjection } from "~/state/entities";
+import { CaptainPlanPanel } from "./CaptainPlanPanel";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
@@ -248,6 +250,17 @@ function FilePanel(
   );
 }
 
+/** A captain with a plan shows that; its threads are on the plan and in the thread details. */
+function SubagentsSurface({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+  const thread = useQuietThreadProjection(threadRef)?.projection?.thread;
+  const plan = thread?.captain ? (thread.captainPlan ?? []) : [];
+  return plan.length > 0 ? (
+    <CaptainPlanPanel threadRef={threadRef} plan={plan} />
+  ) : (
+    <ThreadSubagentsPanel threadRef={threadRef} />
+  );
+}
+
 function SelectedSurface(props: RightPanelSurfaceContentProps) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
@@ -408,7 +421,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
         </Suspense>
       );
     case "subagents":
-      return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+      return <SubagentsSurface key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

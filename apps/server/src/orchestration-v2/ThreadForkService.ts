@@ -116,6 +116,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         group: _group,
         // The threads a captain runs stay with it, and a fork starts by talking normally.
         captain,
+        captainPlan: _captainPlan,
         takenOver: _takenOver,
         ...inherited
       } = input.sourceProjection.thread;

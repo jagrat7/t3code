@@ -17,6 +17,7 @@ import {
 } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  type CaptainPlanUpdate,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2SearchThreadResult,
@@ -624,6 +625,12 @@ export interface ThreadManagementServiceShape {
     readonly threadId: ThreadId;
     readonly commandId: CommandId;
     readonly status: string;
+  }) => Effect.Effect<void, Orchestrator.OrchestratorV2Error>;
+  /** Adds, changes or removes tasks of a captain's plan. */
+  readonly updateCaptainPlan: (input: {
+    readonly threadId: ThreadId;
+    readonly commandId: CommandId;
+    readonly update: CaptainPlanUpdate;
   }) => Effect.Effect<void, Orchestrator.OrchestratorV2Error>;
   /** Stores what the thread's running turn returns, once it fits the schema that turn declared. */
   readonly submitRunOutput: (input: {
@@ -1333,6 +1340,12 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const type = "captain_status.record";
     yield* orchestrator.dispatch({ type, runId: yield* activeCaptainRun(input, type), ...input });
+  });
+
+  const updateCaptainPlan: ThreadManagementServiceShape["updateCaptainPlan"] = Effect.fn(
+    "ThreadManagementService.updateCaptainPlan",
+  )(function* (input) {
+    yield* orchestrator.dispatch({ type: "captain_plan.update", ...input });
   });
 
   const submitRunOutput: ThreadManagementServiceShape["submitRunOutput"] = Effect.fn(
@@ -3033,6 +3046,7 @@ const make = Effect.gen(function* () {
     steerQueuedRun,
     askCaptainUser,
     setCaptainStatus,
+    updateCaptainPlan,
     submitRunOutput,
     assertProviderInstanceEnabled,
     isProviderInstanceEnabledForProject,

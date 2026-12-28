@@ -9,7 +9,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as DateTime from "effect/DateTime";
@@ -354,4 +354,34 @@ it("preferences cuts writing-style instructions at a whole grapheme", () => {
     customInstructions: "a".repeat(3999),
     truncated: true,
   });
+});
+
+it("tells limits that are used up from ones nobody knows", () => {
+  const resetsAt = "2026-12-28T22:00:00.000Z";
+  const provider = (id: string, enabled = true) => ({
+    instanceId: ProviderInstanceId.make(id),
+    driver: ProviderDriverKind.make(id),
+    enabled,
+  });
+  expect(
+    EnvironmentHandlers.usageView([
+      {
+        ...provider("claudeAgent"),
+        usageLimits: {
+          checkedAt: "2026-12-28T20:00:00.000Z",
+          windows: [
+            { id: "five_hour", kind: "session", label: "5-hour", usedPercent: 82, resetsAt },
+          ],
+        },
+      },
+      provider("codex"),
+      provider("grok", false),
+    ]),
+  ).toEqual([
+    {
+      providerInstanceId: "claudeAgent",
+      windows: [{ label: "5-hour", usedPercent: 82, resetsAt }],
+    },
+    { providerInstanceId: "codex", windows: [] },
+  ]);
 });

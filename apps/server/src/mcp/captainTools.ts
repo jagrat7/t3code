@@ -8,6 +8,7 @@ export const CAPTAIN_TOOLS: ReadonlySet<string> = new Set<T3McpToolId>([
   "message_user",
   "user_status_update",
   "request_secret",
+  "t3_task_plan",
   "delegate_task",
   "task_status",
   "task_cancel",
@@ -22,6 +23,8 @@ export const CAPTAIN_TOOLS: ReadonlySet<string> = new Set<T3McpToolId>([
   "watch_pull_request",
   "unwatch_pull_request",
   "t3_project_list",
+  // Machine load and usage limits, which it checks before it starts several threads.
+  "t3_environment_read",
   "t3_environment_links",
   "t3_environment_link",
   "schedule_task",

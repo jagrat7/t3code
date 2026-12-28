@@ -117,6 +117,7 @@ import {
   threadPullRequestKeysEqual,
   legacyThreadPullRequestKey,
 } from "../sourceControl/threadPullRequests.ts";
+import { updateCaptainPlan } from "@t3tools/shared/captainPlan";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { Quiescence } from "@t3tools/shared/Quiescence";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
@@ -989,6 +990,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
       return command.parentThreadId;
     case "captain_question.record":
     case "captain_status.record":
+    case "captain_plan.update":
     case "secret_request.record":
     case "link_request.record":
     case "feedback_request.record":
@@ -6793,6 +6795,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return {
             ...thread,
             captain: command.captain ? { promotedAt: DateTime.formatIso(now) } : null,
+            captainPlan: null,
             captainEndedAt: command.captain ? null : DateTime.formatIso(now),
             updatedAt: now,
           };
@@ -14396,6 +14399,36 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const dispatchCaptainPlanUpdate = Effect.fn("Orchestrator.dispatchCaptainPlanUpdate")(function* (
+    command: Extract<OrchestrationV2InternalCommand, { readonly type: "captain_plan.update" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const { thread } = yield* projectionStore
+      .getThreadRecords(command.threadId, [])
+      .pipe(mapDispatchError(command));
+    const result =
+      thread.captain == null
+        ? { error: "Only a captain has a plan." }
+        : updateCaptainPlan(thread.captainPlan ?? [], command.update);
+    if ("error" in result) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: result.error,
+      });
+    }
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "thread.tags-updated",
+      threadId: command.threadId,
+      providerInstanceId: thread.providerInstanceId,
+      occurredAt: yield* DateTime.now,
+      payload: { ...thread, captainPlan: result.plan },
+    });
+  });
+
   /** Opens a question that waits for the user without holding up the captain's turn. */
   const dispatchCaptainQuestionRecord = Effect.fn("Orchestrator.dispatchCaptainQuestionRecord")(
     function* (
@@ -21334,6 +21367,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "captain_status.record":
         yield* dispatchCaptainStatusRecord(command, events);
+        break;
+      case "captain_plan.update":
+        yield* dispatchCaptainPlanUpdate(command, events);
         break;
       case "captain_question.record":
         yield* dispatchCaptainQuestionRecord(command, events);

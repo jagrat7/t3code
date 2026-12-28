@@ -1,3 +1,9 @@
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  CaptainPlanTask,
+  CaptainPlanUpdate,
+  CaptainPlanUpdateTask,
+} from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   MESSAGE_USER_TOOL_NAME,
@@ -113,4 +119,60 @@ const UserStatusUpdateTool = Tool.make(USER_STATUS_UPDATE_TOOL_NAME, {
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainsOnly)
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool, MessageUserTool, UserStatusUpdateTool);
+const TaskPlanTool = Tool.make("t3_task_plan", {
+  description:
+    "Read or change the plan the user follows as a graph of tasks and their status. `tasks` adds tasks, or changes only the given fields of ones with the same `id`; `remove` drops ids. Omit both to read. `after` lists the ids a task waits for: `delegate_task` with `planTask` refuses it until they are done. A task is done once its thread's pull requests are merged. Set `done` yourself only for work without one, after checking its result. Returns each task's state and which are `ready` to start.",
+  parameters: Schema.Struct({
+    tasks: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: CaptainPlanTask.fields.id.annotate({
+            description:
+              "Short and stable. The user does not see it; the `title` has to say it all.",
+          }),
+          title: CaptainPlanUpdateTask.fields.title,
+          after: CaptainPlanUpdateTask.fields.after,
+          done: CaptainPlanTask.fields.done,
+          threadId: CaptainPlanTask.fields.threadId.annotate({
+            description: "Only for a thread that did not start with `planTask`.",
+          }),
+        }),
+      ),
+    ),
+    remove: CaptainPlanUpdate.fields.remove,
+  }),
+  success: Schema.Struct({
+    ready: Schema.Array(Schema.String),
+    tasks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        title: Schema.String,
+        state: Schema.Literals(["todo", "started", "review", "done"]),
+        running: Schema.Boolean,
+        waitsFor: Schema.Array(Schema.String),
+        threadId: Schema.optionalKey(ThreadId),
+      }),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    SecureRandom.SecureRandom,
+  ],
+})
+  .annotate(Tool.Title, "Plan tasks")
+  // It changes only what the captain keeps about its own work.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.captainsOnly);
+
+export const MessageToolkit = Toolkit.make(
+  SendToUserTool,
+  MessageUserTool,
+  UserStatusUpdateTool,
+  TaskPlanTool,
+);

@@ -8,10 +8,13 @@ import type {
 import type { ProjectId, SecretRef } from "@t3tools/contracts/baseSchemas";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
+import { planUsageWindows } from "@t3tools/shared/usageLimits";
 import { mcpServerStartsEagerly } from "@t3tools/shared/agentTools";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
@@ -295,6 +298,29 @@ const machine = Effect.gen(function* () {
   };
 });
 
+/** How much of each enabled provider's limits is used. No windows: its limits are unknown. */
+export const usageView = (
+  providers: ReadonlyArray<
+    Pick<ServerProvider, "instanceId" | "enabled" | "driver" | "usageLimits">
+  >,
+) =>
+  providers.flatMap(({ instanceId, enabled, driver, usageLimits }) =>
+    enabled
+      ? [
+          {
+            providerInstanceId: instanceId,
+            windows: planUsageWindows(driver, usageLimits?.windows ?? []).map(
+              ({ label, usedPercent, resetsAt }) => ({
+                label,
+                usedPercent,
+                ...(resetsAt === undefined ? {} : { resetsAt }),
+              }),
+            ),
+          },
+        ]
+      : [],
+  );
+
 const access = Effect.gen(function* () {
   const context = yield* readCaller();
   const environment = yield* Environment.ServerEnvironment;
@@ -318,6 +344,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         platform: descriptor.platform,
         preferences: preferences(current),
         machine: yield* machine,
+        usage: usageView(yield* (yield* ProviderRegistry.ProviderRegistry).getProviders),
       };
     }),
   ),

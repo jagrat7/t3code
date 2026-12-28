@@ -225,6 +225,9 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
+  planTask: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "Captains only: the `t3_task_plan` id this starts.",
+  }),
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
 
