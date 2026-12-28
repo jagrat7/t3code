@@ -621,6 +621,34 @@ export const ThreadCaptain = Schema.Struct({
 });
 export type ThreadCaptain = typeof ThreadCaptain.Type;
 
+const CaptainPlanTaskId = TrimmedNonEmptyString.check(Schema.isMaxLength(40));
+
+/** One task of a captain's plan. Where it stands comes from its thread, not from here. */
+export const CaptainPlanTask = Schema.Struct({
+  id: CaptainPlanTaskId,
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  /** The tasks that have to be done before this one starts. */
+  after: Schema.Array(CaptainPlanTaskId).check(Schema.isMaxLength(20)),
+  done: Schema.optional(Schema.Boolean),
+  threadId: Schema.optional(ThreadId),
+  /** Set when the thread runs in a linked environment. */
+  environmentId: Schema.optional(EnvironmentId),
+});
+export type CaptainPlanTask = typeof CaptainPlanTask.Type;
+
+export const CaptainPlanUpdateTask = Schema.Struct({
+  ...CaptainPlanTask.fields,
+  title: Schema.optional(CaptainPlanTask.fields.title),
+  after: Schema.optional(CaptainPlanTask.fields.after),
+});
+
+export const CaptainPlanUpdate = Schema.Struct({
+  /** Added, or merged into the task with the same id. */
+  tasks: Schema.optional(Schema.Array(CaptainPlanUpdateTask)),
+  remove: Schema.optional(Schema.Array(CaptainPlanTaskId)),
+});
+export type CaptainPlanUpdate = typeof CaptainPlanUpdate.Type;
+
 /** When a captain took a thread over, and the lineage it goes back to. */
 export const ThreadTakenOver = Schema.Struct({
   at: IsoDateTime,
@@ -690,6 +718,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   tags: Schema.optional(StoredThreadTags),
   group: Schema.optional(Schema.NullOr(ThreadGroup)),
   captain: Schema.optional(Schema.NullOr(ThreadCaptain)),
+  /** The work a captain has planned. Not on shells: only its own view shows it. */
+  captainPlan: Schema.optional(Schema.NullOr(Schema.Array(CaptainPlanTask))),
   /** When this thread, or the one it was forked from, stopped being a captain. Its agent hears so once. */
   captainEndedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   /** Set while a captain runs a thread it did not start. Not on shells. */
@@ -4623,6 +4653,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     threadId: ThreadId,
     runId: RunId,
     status: Schema.NullOr(TrimmedNonEmptyString),
+  }),
+  /** Changes a captain's plan. Merged here, so calls made side by side do not undo each other. */
+  Schema.Struct({
+    type: Schema.Literal("captain_plan.update"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    update: CaptainPlanUpdate,
   }),
   /** Internal so no client can mark a report sent without it being stored and sent. */
   Schema.Struct({

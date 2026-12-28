@@ -104,6 +104,7 @@
     "./threadTranscript": "./src/threadTranscript.ts",
     "./paletteSearch": "./src/paletteSearch.ts",
     "./threadPullRequests": "./src/threadPullRequests.ts",
+    "./captainPlan": "./src/captainPlan.ts",
     "./composerTrigger": "./src/composerTrigger.ts",
     "./triagePrompt": "./src/triagePrompt.ts",
     "./pullRequestComposerTrigger": "./src/pullRequestComposerTrigger.ts",

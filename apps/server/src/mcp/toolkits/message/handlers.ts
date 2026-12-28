@@ -3,7 +3,7 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { readCaptainPlan, requireCaptain } from "../../captainPlan.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { dispatchFailure, newCommandId } from "../../threadAccess.ts";
 import { MessageToolkit } from "./tools.ts";
@@ -20,16 +20,6 @@ const unreadFromUser = Effect.fn("MessageToolkit.unreadFromUser")(function* (thr
   return turnItems.flatMap((item) =>
     item.type === "user_message" && item.createdBy === "user" ? [item] : [],
   );
-});
-
-const requireCaptain = Effect.fnUntraced(function* () {
-  const scope = yield* McpInvocationContext.McpInvocationContext;
-  const { thread } = yield* McpInvocationContext.requireThreadScope(scope, "This tool");
-  if (scope.capabilities.has("captain")) return thread;
-  return yield* new OrchestratorMcpFailure({
-    code: "capability_denied",
-    message: "This thread is not a captain. Reply normally; the user sees your regular messages.",
-  });
 });
 
 const makeHandlers = Effect.sync(() => {
@@ -93,6 +83,31 @@ const makeHandlers = Effect.sync(() => {
           })
           .pipe(Effect.mapError(dispatchFailure));
         return { message: "Status updated on the sidebar card." };
+      }),
+    ),
+    t3_task_plan: McpToolAccess.actsAsCaller((input) =>
+      Effect.gen(function* () {
+        const { threadId } = yield* requireCaptain();
+        if (input.tasks !== undefined || input.remove !== undefined) {
+          const threads = yield* ThreadManagementService.ThreadManagementService;
+          yield* threads
+            .updateCaptainPlan({ threadId, commandId: yield* newCommandId(), update: input })
+            .pipe(Effect.mapError(dispatchFailure));
+        }
+        const plan = yield* readCaptainPlan(threadId);
+        return {
+          ready: plan.flatMap(({ task, state, waitsFor }) =>
+            state === "todo" && waitsFor.length === 0 ? [task.id] : [],
+          ),
+          tasks: plan.map(({ task, state, running, waitsFor }) => ({
+            id: task.id,
+            title: task.title,
+            state,
+            running,
+            waitsFor,
+            ...(task.threadId === undefined ? {} : { threadId: task.threadId }),
+          })),
+        };
       }),
     ),
   } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;
