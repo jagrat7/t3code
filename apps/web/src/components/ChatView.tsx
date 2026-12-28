@@ -2460,10 +2460,13 @@ export default function ChatView(props: ChatViewProps) {
     childSubagentShells,
     reopenedRemoteTaskIds: reopenedRemoteTasks,
   });
+  const captainPlan = activeCaptain !== null ? (serverProjection?.thread.captainPlan ?? []) : [];
+  const hasCaptainPlan = captainPlan.length > 0;
   const subagentsSurfaceAvailable =
     isServerThread &&
     activeThreadId !== null &&
-    (pendingSubagentTasks.length > 0 ||
+    (hasCaptainPlan ||
+      pendingSubagentTasks.length > 0 ||
       (activeThreadShell?.runningSubagentCount ?? 0) > 0 ||
       hasAnyThreadSubagents({
         currentThreadId: activeThreadId,
@@ -4221,7 +4224,7 @@ export default function ChatView(props: ChatViewProps) {
       onCloseSurface={closeRightPanelSurface}
       sideChatParentPanel={sideChatParentPanel}
       onBackToSubagents={
-        activeCaptain !== null
+        activeCaptain !== null && !hasCaptainPlan
           ? // The captain's own list is the thread details, which closing the panel uncovers.
             toggleRightPanelStable
           : subagentsSurfaceAvailable
@@ -5189,6 +5192,7 @@ export default function ChatView(props: ChatViewProps) {
           deviceAvailable={activeThreadRef !== null}
           subagentsAvailable={subagentsSurfaceAvailable}
           subagentsStatus={subagentsTabStatus}
+          subagentsShowGraph={hasCaptainPlan}
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
         >

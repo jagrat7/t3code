@@ -15,6 +15,10 @@ import {
   sharedCaptainModel,
   type CaptainRequest,
 } from "@t3tools/client-runtime/state/captain";
+import {
+  type CaptainPlanNode,
+  deriveCaptainPlanGraph,
+} from "@t3tools/client-runtime/state/captain-plan";
 import { scopeThreadShell, type EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   deriveThreadSubagentsOverview,
@@ -80,6 +84,7 @@ import {
 } from "./SubagentRow";
 import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
+import { CaptainPlanList } from "./CaptainPlanList";
 import { CaptainUndoToast } from "./CaptainUndoToast";
 import { moveThreadToCaptain } from "./threadCaptainActions";
 import { useVisibleElapsedClock } from "./use-visible-second-clock";
@@ -348,6 +353,7 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
 
   const subagentsSource = useAtomValue(environmentThreadDetails.subagentsSourceAtom(target));
   const descendantShells = useAtomValue(environmentThreadShells.descendantSubagentsAtom(target));
+  const structure = useAtomValue(environmentThreadDetails.quietThreadAtom(target));
   const parent = useQuietThreadShell(target);
   const parentShell = parent?.source ?? null;
   const captain = parent?.captain ? parent : null;
@@ -488,6 +494,36 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
     onDelete: (child) => confirmDeleteThread(scopeThreadShell(target.environmentId, child)),
   };
 
+  const plan = captain ? (structure?.projection.thread.captainPlan ?? []) : [];
+  const planGraph =
+    plan.length === 0
+      ? null
+      : deriveCaptainPlanGraph({
+          plan,
+          rows: overview.rows,
+          requestThreads,
+          environmentId: target.environmentId,
+        });
+  const openPlanTask = ({ task, row }: CaptainPlanNode) => {
+    const request =
+      row === null
+        ? undefined
+        : requestByThread.get(captainRowThreadKey(row, target.environmentId) ?? "");
+    if (request !== undefined) return () => tree.onShowRequest(request);
+    const child =
+      row?.subagent != null
+        ? subagentThreadTarget(
+            row.subagent,
+            target.environmentId,
+            reach.ownConnection,
+            reach.isLinked,
+          )
+        : row?.childThreadId != null
+          ? { environmentId: target.environmentId, threadId: row.childThreadId }
+          : null;
+    return child === null ? undefined : () => openChildThread(child, task.title);
+  };
+
   const listItems: AgentsListItem[] = flattenOverviewToListItems(
     captain ? orderCaptainRows(overview.rows, requestThreads, target.environmentId) : overview.rows,
     false,
@@ -498,10 +534,15 @@ export function ThreadAgentsSheet(props: ThreadAgentsSheetProps) {
       renderScrollComponent={NativeScrollView}
       nestedScrollEnabled
       data={listItems}
+      ListHeaderComponent={
+        planGraph === null ? null : <CaptainPlanList graph={planGraph} openOf={openPlanTask} />
+      }
       ListEmptyComponent={
-        <Text className="pt-6 text-center text-sm text-foreground-muted">
-          <T>No agents yet</T>
-        </Text>
+        planGraph !== null ? null : (
+          <Text className="pt-6 text-center text-sm text-foreground-muted">
+            <T>No agents yet</T>
+          </Text>
+        )
       }
       extraData={{ tree, selectedPhaseByWorkflow }}
       keyExtractor={(item) => item.key}

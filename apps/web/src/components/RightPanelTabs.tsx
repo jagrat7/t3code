@@ -191,6 +191,8 @@ export interface RightPanelTabsProps {
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
   subagentsAvailable?: boolean;
+  /** The subagents tab holds a captain's task graph. */
+  subagentsShowGraph?: boolean;
   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
@@ -658,6 +660,7 @@ function surfaceTitle(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   terminalLabelsById: ReadonlyMap<string, string>,
+  subagentsShowGraph: boolean,
   resolve: MessageResolver = mSource,
 ): string {
   switch (surface.kind) {
@@ -679,7 +682,9 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "subagents":
-      return resolve(msg("Subagents"));
+      return subagentsShowGraph
+        ? resolve(msg({ context: "panel tab, a captain's tasks and what each waits for" })`Graph`)
+        : resolve(msg("Subagents"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -745,6 +750,7 @@ function SurfaceIcon({
   environmentId,
   pullRequestStatusSeed,
   subagentsStatus,
+  subagentsShowGraph,
 }: {
   surface: RightPanelSurface;
   previewUrl: string | null;
@@ -753,6 +759,7 @@ function SurfaceIcon({
   environmentId: EnvironmentId | null;
   pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
+  subagentsShowGraph?: boolean | undefined;
 }) {
   switch (surface.kind) {
     case "preview":
@@ -785,7 +792,11 @@ function SurfaceIcon({
     case "subagents":
       return (
         <>
-          <Bot className="size-3 shrink-0" />
+          {subagentsShowGraph ? (
+            <WorkflowIcon className="size-3 shrink-0" />
+          ) : (
+            <Bot className="size-3 shrink-0" />
+          )}
           {subagentsStatus ? (
             <span
               className={cn(
@@ -1074,6 +1085,7 @@ function RightPanelTab(
     environmentId: EnvironmentId | null;
     pullRequestStatusSeed: PullRequestTabStatusSeed | undefined;
     subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
+    subagentsShowGraph?: boolean | undefined;
     renaming: boolean;
     canRename: boolean;
     ownsDesktopTitleBar: boolean;
@@ -1143,6 +1155,7 @@ function RightPanelTab(
           environmentId={props.environmentId}
           pullRequestStatusSeed={props.pullRequestStatusSeed}
           subagentsStatus={props.subagentsStatus}
+          subagentsShowGraph={props.subagentsShowGraph}
         />
         {props.pending ? (
           <span
@@ -1722,6 +1735,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 focusedSurface,
                 props.previewSessions,
                 props.terminalLabelsById,
+                props.subagentsShowGraph === true,
                 messages,
               ),
             }}`
@@ -1801,6 +1815,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         surface,
                         props.previewSessions,
                         props.terminalLabelsById,
+                        props.subagentsShowGraph === true,
                         messages,
                       )}
                       audio={tabAudioState(
@@ -1815,6 +1830,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       environmentId={props.environmentId}
                       pullRequestStatusSeed={props.pullRequestStatusSeeds?.[surface.id]}
                       subagentsStatus={props.subagentsStatus}
+                      subagentsShowGraph={props.subagentsShowGraph}
                       renaming={renamingDevice === surface.id}
                       canRename={props.onRenameDevice !== undefined}
                       ownsDesktopTitleBar={ownsDesktopTitleBar}

@@ -16,12 +16,8 @@ import {
 } from "@t3tools/client-runtime/state/captain";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
-import {
-  deriveThreadSubagentsOverview,
-  type ThreadSubagentOverviewRow,
-} from "@t3tools/client-runtime/state/thread-subagents";
+import type { ThreadSubagentOverviewRow } from "@t3tools/client-runtime/state/thread-subagents";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
-import { threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -40,24 +36,21 @@ import {
   EyeOffIcon,
   SearchIcon,
   SquareIcon,
+  WorkflowIcon,
 } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { useCaptainActivityStore } from "~/captainActivityStore";
+import { useCaptainThreadRows } from "~/hooks/useCaptainThreadRows";
 import { useMoveToCaptain } from "~/hooks/useMoveToCaptain";
 import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import {
-  useDescendantSubagentShells,
-  useHiddenThreadKeys,
-  useQuietThreadProjection,
-  useReopenedRemoteTasks,
-} from "~/state/entities";
 import { useEnvironmentProvidersIgnoringCheckedAt } from "~/state/environments";
 import { useLinkedThreadOpener } from "~/state/linkedThreadView";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useEnvironmentScope } from "~/state/session";
 import {
   captainRequestsAtom,
@@ -71,7 +64,6 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 
 import { CircleAlertFilledIcon, CircleCheckFilledIcon, CircleHelpFilledIcon } from "../Icons";
 import { RelativeTime } from "../RelativeTime";
-import { useOpenThreadFamily } from "../ThreadRouteView";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
@@ -247,14 +239,7 @@ export function CaptainThreadsPanel({ threadRef }: { readonly threadRef: ScopedT
   const navigate = useNavigate();
   const view = useOwnerWindow();
   const { environmentId, threadId } = threadRef;
-  useOpenThreadFamily(threadRef, true);
-  const familyRead = threadFamilyRead(
-    useAtomValue(threadFamilies.familyAtom(environmentId, threadId)),
-  );
-  const projection = useQuietThreadProjection(threadRef)?.projection ?? null;
-  const shells = useDescendantSubagentShells(threadRef);
-  const hiddenKeys = useHiddenThreadKeys();
-  const reopenedRemoteTasks = useReopenedRemoteTasks(threadRef);
+  const { rows, projection, familyRead } = useCaptainThreadRows(threadRef);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const stopThread = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
@@ -270,15 +255,7 @@ export function CaptainThreadsPanel({ threadRef }: { readonly threadRef: ScopedT
   const requestThreads = useAtomValue(captainRequestThreadsAtom(threadRef));
   const requestByThread = captainRequestsByThread(requests);
 
-  const { rows } = deriveThreadSubagentsOverview({
-    currentThreadId: threadId,
-    projection,
-    shells,
-    reopenedRemoteTaskIds: reopenedRemoteTasks,
-    isThreadHidden: (id) => hiddenKeys.has(scopedThreadKey(scopeThreadRef(environmentId, id))),
-    childShellsComplete: familyRead === "settled",
-    resolve: m,
-  });
+  const plan = projection?.thread.captainPlan ?? [];
   const models = new Map(
     rows.map((row) => [
       row.key,
@@ -351,6 +328,21 @@ export function CaptainThreadsPanel({ threadRef }: { readonly threadRef: ScopedT
           </h3>
           {sharedModel === null ? null : <ModelName model={sharedModel} />}
         </div>
+        {plan.length === 0 ? null : (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt`Show graph`}
+                onClick={() => useRightPanelStore.getState().open(threadRef, "subagents")}
+              >
+                <WorkflowIcon />
+              </Button>
+            }
+            label={gt`Show graph`}
+          />
+        )}
         {rows.length >= SEARCH_FROM ? (
           <SharedTooltipTrigger
             render={

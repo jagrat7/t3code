@@ -13,6 +13,10 @@ import {
   sharedCaptainModel,
   type CaptainRequest,
 } from "@t3tools/client-runtime/state/captain";
+import {
+  type CaptainPlanNode,
+  deriveCaptainPlanGraph,
+} from "@t3tools/client-runtime/state/captain-plan";
 import { scopeThreadShell, type EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   deriveWorkflowGroups,
@@ -78,6 +82,7 @@ import {
 } from "../../ui/TreeRow.tsx";
 import { prColor } from "../home/ThreadListRow.tsx";
 import { threadPrBadge } from "../home/threadPrBadge.ts";
+import { CaptainPlanList } from "./CaptainPlanList.tsx";
 import { moveThreadToCaptain } from "./threadCaptainActions.ts";
 import { confirmDeleteThread } from "../home/threadListActions.ts";
 import { QueuedPill } from "./QueueSheet.tsx";
@@ -573,6 +578,7 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
 
   const subagentsSource = useAtomValue(environmentThreadDetails.subagentsSourceAtom(threadRef));
   const descendantShells = useAtomValue(environmentThreadShells.descendantSubagentsAtom(threadRef));
+  const structure = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef));
   const parent = useAtomValue(environmentThreadShells.quietThreadShellAtom(threadRef));
   const parentShell = parent?.source ?? null;
   const isCaptain = parent?.captain != null;
@@ -741,6 +747,35 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
       else if (inspectorPane?.presentedInSheet) inspectorPane.closeAndRun(() => {});
     },
   };
+  const plan = isCaptain ? (structure?.projection.thread.captainPlan ?? []) : [];
+  const planGraph =
+    plan.length === 0
+      ? null
+      : deriveCaptainPlanGraph({
+          plan,
+          rows: overview.rows,
+          requestThreads,
+          environmentId: threadRef.environmentId,
+        });
+  const openPlanTask = ({ task, row }: CaptainPlanNode) => {
+    const request =
+      row === null
+        ? undefined
+        : requestByThread.get(captainRowThreadKey(row, threadRef.environmentId) ?? "");
+    if (request !== undefined) return () => tree.onShowRequest(request);
+    const child =
+      row?.subagent != null
+        ? subagentThreadTarget(
+            row.subagent,
+            threadRef.environmentId,
+            reach.ownConnection,
+            reach.isLinked,
+          )
+        : row?.childThreadId != null
+          ? { environmentId: threadRef.environmentId, threadId: row.childThreadId }
+          : null;
+    return child === null ? undefined : () => open(child, task.title);
+  };
   const running = overview.liveCount;
   const subtitle =
     parent?.captain != null
@@ -764,7 +799,10 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
       {/* A thread keeps every agent it ever started. Each top-level agent is a List cell of its
         own, so only the ones on screen are mounted; a card's cells join into one card. */}
       <ScrollPage lazy paddingHorizontal={20} paddingTop={8} paddingBottom={24}>
-        {sections.length === 0 ? (
+        {planGraph === null ? null : (
+          <CaptainPlanList key="plan" graph={planGraph} openOf={openPlanTask} />
+        )}
+        {sections.length === 0 && planGraph !== null ? null : sections.length === 0 ? (
           <Text
             key="empty"
             fontSize={14}
